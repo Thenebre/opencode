@@ -74,6 +74,8 @@ function create(deps) {
         sitePermissionsList,
         setSitePermission,
         removeSitePermission,
+        clientCertificatesList,
+        removeClientCertificate,
         clearVisits,
         renderExtensions,
         refresh,
@@ -661,6 +663,11 @@ function create(deps) {
             },
             removeSitePermission: (origin, permission) => {
                 removeSitePermission(origin, permission);
+                refreshSettings();
+            },
+            clientCertificates: clientCertificatesList,
+            removeClientCertificate: (host) => {
+                removeClientCertificate(host);
                 refreshSettings();
             },
             clearNotice: () => clearNoticeText,

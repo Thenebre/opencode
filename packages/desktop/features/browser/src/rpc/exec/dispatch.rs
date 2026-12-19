@@ -296,7 +296,7 @@ pub(in super::super) fn poll_commands(
                     tab.prompts.agent_auth_required.as_ref().map(|origin| {
                         Outcome::fail(
                             failure_code::SIGN_IN_REQUIRED,
-                            format!("The site {origin} requires HTTP sign-in from the user in the browser pane."),
+                            format!("The site {origin} requires sign-in or a client certificate from the user in the browser pane."),
                         )
                     })
                 }

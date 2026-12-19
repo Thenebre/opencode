@@ -111,6 +111,56 @@ pub struct AuthChallenge {
     pub scheme: String,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientCertRequest {
+    pub id: u64,
+    pub host: String,
+    pub port: u16,
+    #[serde(default)]
+    pub is_proxy: bool,
+    #[serde(default)]
+    pub third_party: bool,
+    #[serde(default)]
+    pub certs: Vec<ClientCertCandidate>,
+}
+
+impl ClientCertRequest {
+    pub(crate) fn heap_bytes(&self) -> usize {
+        self.host.capacity()
+            + self.certs.capacity() * std::mem::size_of::<ClientCertCandidate>()
+            + self
+                .certs
+                .iter()
+                .map(|cert| {
+                    cert.fingerprint.capacity()
+                        + cert.subject.capacity()
+                        + cert.issuer.capacity()
+                        + cert.serial.capacity()
+                })
+                .sum::<usize>()
+    }
+}
+
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClientCertCandidate {
+    pub fingerprint: String,
+    pub subject: String,
+    pub issuer: String,
+    pub serial: String,
+    /// Validity bounds in UTC milliseconds since the Unix epoch, if available.
+    #[serde(default)]
+    pub not_before: Option<i64>,
+    #[serde(default)]
+    pub not_after: Option<i64>,
+}
+
+impl std::fmt::Debug for ClientCertCandidate {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("ClientCertCandidate")
+            .finish_non_exhaustive()
+    }
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ExtensionMenuItemKind {

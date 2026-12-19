@@ -3,13 +3,14 @@
 
 use std::sync::LazyLock;
 
-use browser_pane::prompts::DialogGate;
+use browser_pane::prompts::{ClientCertAnswer, DialogGate, QueuedClientCert, RememberClientCert};
 use browser_pane::DialogKind;
 use rune::{Key, KeyEvent, Keybind, Tx};
 
 use super::super::host::BrowserSurfaceHost;
 use super::{
-    AUTH_CANCEL_KEY, AUTH_PASS_KEY, AUTH_SUBMIT_KEY, AUTH_USER_KEY, PROMPT_CANCEL_KEY,
+    AUTH_CANCEL_KEY, AUTH_PASS_KEY, AUTH_SUBMIT_KEY, AUTH_USER_KEY, CERT_CANCEL_KEY, CERT_OPTION_KEY,
+    CERT_REMEMBER_KEY, CERT_USE_KEY, PROMPT_CANCEL_KEY, client_cert_option_key,
     PROMPT_INPUT_KEY, PROMPT_OK_KEY, PROMPT_STOP_KEY, clear_auth_for_tab, is_modal_key,
     pane_modal_key,
 };
@@ -276,7 +277,80 @@ pub(super) fn handle_modal_key(s: &mut dyn BrowserSurfaceHost, tab_id: u64, ev: 
         }
         return true;
     }
-    false
+    let cert = s.browser().host.tab(tab_id).and_then(|t| t.prompts.client_cert());
+    let Some(cert) = cert else { return false };
+    let id = cert.request.id;
+    match client_cert_key(cert, tab_id, ev, tx, plain) {
+        ClientCertKey::Consume => {}
+        ClientCertKey::Select(index) => s.browser_mut().host.select_client_cert(tab_id, id, index),
+        ClientCertKey::Remember => s.browser_mut().host.toggle_remember_client_cert(tab_id, id),
+        ClientCertKey::Answer(answer) => s.browser_mut().host.answer_client_cert(tab_id, id, answer),
+    }
+    true
+}
+
+enum ClientCertKey {
+    Consume,
+    Select(usize),
+    Remember,
+    Answer(ClientCertAnswer),
+}
+
+fn client_cert_key(cert: &QueuedClientCert, tab_id: u64, ev: &KeyEvent, tx: &mut Tx, plain: bool) -> ClientCertKey {
+    if !plain { return ClientCertKey::Consume; }
+    if ev.key == Key::Tab {
+        cycle_client_cert_focus(cert, tab_id, tx, ev.mods.shift);
+        return ClientCertKey::Consume;
+    }
+    if tx.key_repeat() { return ClientCertKey::Consume; }
+    if ev.key == Key::Escape { return ClientCertKey::Answer(ClientCertAnswer::Cancel); }
+    if !cert.armed() { return ClientCertKey::Consume; }
+    let focused = modal_key_base(tx.focused(), tab_id);
+    let index = focused.and_then(|key| key.strip_prefix(CERT_OPTION_KEY))
+        .and_then(|index| index.parse::<usize>().ok());
+    let count = cert.request.certs.len();
+    if count > 0 && matches!(ev.key, Key::Up | Key::Down) && let Some(index) = index {
+        let index = (index + if ev.key == Key::Down { 1 } else { count - 1 }) % count;
+        focus_client_cert_option(tab_id, index, tx);
+        return ClientCertKey::Select(index);
+    }
+    if (ev.key == Key::Enter && !ev.mods.shift) || matches!(&ev.key, Key::Text(s) if s == " ") {
+        return match (focused, index) {
+            (_, Some(index)) => ClientCertKey::Select(index),
+            (Some(CERT_REMEMBER_KEY), _) => ClientCertKey::Remember,
+            (Some(CERT_CANCEL_KEY), _) => ClientCertKey::Answer(ClientCertAnswer::Cancel),
+            (Some(CERT_USE_KEY), _) => ClientCertKey::Answer(ClientCertAnswer::Use { saved_at: opencode_platform::wall_ms() }),
+            _ => ClientCertKey::Consume,
+        };
+    }
+    ClientCertKey::Consume
+}
+
+fn cycle_client_cert_focus(cert: &QueuedClientCert, tab_id: u64, tx: &mut Tx, reverse: bool) {
+    let mut order = vec![CERT_OPTION_KEY];
+    if cert.remember != RememberClientCert::Unavailable { order.push(CERT_REMEMBER_KEY); }
+    order.push(CERT_CANCEL_KEY);
+    if cert.selected.is_some() && cert.armed() { order.push(CERT_USE_KEY); }
+    let focused = modal_key_base(tx.focused(), tab_id).map(|key| {
+        if key.starts_with(CERT_OPTION_KEY) { CERT_OPTION_KEY } else { key }
+    });
+    let next = match (order.iter().position(|&key| Some(key) == focused), reverse) {
+        (Some(index), true) => (index + order.len() - 1) % order.len(),
+        (Some(index), false) => (index + 1) % order.len(),
+        (None, true) => order.len() - 1,
+        (None, false) => 0,
+    };
+    if order[next] == CERT_OPTION_KEY {
+        focus_client_cert_option(tab_id, cert.selected.unwrap_or(0), tx);
+    } else {
+        tx.focus(pane_modal_key(order[next], tab_id), true);
+    }
+}
+
+fn focus_client_cert_option(tab_id: u64, index: usize, tx: &mut Tx) {
+    let key = client_cert_option_key(tab_id, index);
+    tx.scroll_into_view(key.clone());
+    tx.focus(key, true);
 }
 
 /// `MODAL`-band key isolation fallback when the browser pane holds focus behind an open modal.

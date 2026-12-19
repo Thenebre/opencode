@@ -288,7 +288,7 @@ impl EngineManager {
         t.cpu_shm.lock().unwrap().release(&self.out_tx);
         self.release_preview(tab_id, t.preview.as_ref());
         t.menu.cancel_all();
-        t.prompts.dismiss_all();
+        t.prompts.dismiss_all(tab_id, &self.out_tx);
         t.download_alive.store(false, Ordering::Release);
         t.close_cef(defer_on_windows, &self.events);
     }
@@ -343,6 +343,9 @@ impl EngineManager {
 
 impl Drop for EngineManager {
     fn drop(&mut self) {
+        for (&tab_id, tab) in &self.tabs {
+            tab.prompts.client_certs.dismiss(false, tab_id, None);
+        }
         self.permissions.shutdown();
         self.downloads.close_all();
     }

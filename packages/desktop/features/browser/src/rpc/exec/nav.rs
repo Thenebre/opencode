@@ -607,7 +607,9 @@ pub(super) fn step_wait_load(
         if let Some(origin) = &tab.prompts.agent_auth_required {
             return Some(Outcome::fail(
                 failure_code::SIGN_IN_REQUIRED,
-                format!("The site {origin} asked for HTTP authentication. Only the user can sign in from the browser pane."),
+                format!(
+                    "The site {origin} requires sign-in or a client certificate from the user in the browser pane."
+                ),
             ));
         }
         if tab.prompts.dialog.open().is_some() {

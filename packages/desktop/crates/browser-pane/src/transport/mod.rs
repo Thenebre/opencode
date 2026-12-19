@@ -203,6 +203,7 @@ pub(crate) struct Link {
     /// Verified `<id>:<sha256>:<dir>` specs passed as `--extension` arguments when spawning.
     pub extension_args: Vec<String>,
     pub profile_permissions: Vec<crate::prompts::SiteDecision>,
+    pub client_certs: bool,
     pub preview_chunk_budget: Arc<crate::preview::PreviewChunkBudget>,
     /// True when the host window settled on software presentation (`SoftwareCpu` / `SoftwareGpu`).
     pub software_frames: bool,
@@ -345,6 +346,7 @@ pub(super) fn classify_engine_msg(msg: &EngineMsg) -> Route {
         | EngineMsg::DialogsReset { tab_id } | EngineMsg::PermissionRequest { tab_id, .. }
         | EngineMsg::PermissionDismissed { tab_id, .. } | EngineMsg::AuthRequest { tab_id, .. }
         | EngineMsg::AuthReset { tab_id } | EngineMsg::AuthAgentRequired { tab_id, .. }
+        | EngineMsg::ClientCertRequest { tab_id, .. } | EngineMsg::ClientCertReset { tab_id }
         | EngineMsg::PopupOpen { tab_id, .. } | EngineMsg::PopupBlocked { tab_id, .. }
         | EngineMsg::AppLinkBlocked { tab_id, .. } | EngineMsg::PasskeyRefused { tab_id, .. }
         | EngineMsg::FileChooserBlocked { tab_id } | EngineMsg::CopiedImage { tab_id, .. }
@@ -530,6 +532,7 @@ pub(crate) fn wire_stream(
             mach_service,
             pid: std::process::id(),
             prompts: true,
+            client_certs: link.client_certs,
             extensions: true,
             download_save: true,
             tab_lifecycle: true,

@@ -355,6 +355,7 @@ impl EngineManager {
             | M::AnswerDialog { .. }
             | M::AnswerPermission { .. }
             | M::AnswerAuth { .. }
+            | M::AnswerClientCert { .. }
             | M::AnswerDownloadSave { .. }
             | M::SetInspect { enabled: false, .. }
             | M::HighlightNode { backend_node_id: None, .. }
@@ -468,6 +469,7 @@ impl EngineManager {
             sync_file_choosers(t);
             sync_clipboard_gate(t);
             if agent_driven {
+                t.prompts.client_certs.exclude_agent(tab_id, &self.out_tx);
                 // The person's unused media-gate Allow is theirs: the agent never inherits it.
                 t.prompts.clear_media_gate_allows();
                 // Agent-driven tabs permanently refuse WebAuthn/passkeys (`chromium.ts:834-845`).

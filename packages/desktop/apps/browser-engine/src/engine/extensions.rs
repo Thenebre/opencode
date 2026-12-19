@@ -296,7 +296,7 @@ impl EngineManager {
                         self.on_tab_closed_lifecycle(engine_tab_id);
                         self.permissions.on_tab_closed(engine_tab_id);
                         tab.menu.cancel_all();
-                        tab.prompts.dismiss_all();
+                        tab.prompts.dismiss_all(engine_tab_id, &self.out_tx);
                         tab.download_alive.store(false, Ordering::Release);
                         tab.close_cef(true, &self.events);
                         self.downloads.close_tab(engine_tab_id, tab.download_gen);
@@ -394,7 +394,7 @@ impl EngineManager {
                         for pid in stale_popups {
                             if let Some(mut tab) = self.tabs.remove(&pid) {
                                 tab.menu.cancel_all();
-                                tab.prompts.dismiss_all();
+                                tab.prompts.dismiss_all(pid, &self.out_tx);
                                 tab.download_alive.store(false, Ordering::Release);
                                 tab.close_cef(true, &self.events);
                                 self.downloads.close_tab(pid, tab.download_gen);
@@ -471,7 +471,7 @@ impl EngineManager {
         let prompt_shared = PromptShared::default();
         // Do NOT set `agent_driven = true` (which blocks `chrome-extension://` in `on_before_browse`);
         // instead pin `popup_ext_id = Some(ext_id)` so this probe can ONLY load that single origin.
-        let prompts = Arc::new(TabPrompts::default());
+        let prompts = Arc::new(TabPrompts::new(&prompt_shared));
         let favicon = Arc::new(crate::favicon::TabFavicon::default());
         let diagnostics = Arc::new(crate::diagnostics::TabDiagnostics::default());
         let menu_state = Arc::new(crate::menu::TabMenuState::default());

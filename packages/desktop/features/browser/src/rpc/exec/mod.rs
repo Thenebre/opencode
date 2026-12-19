@@ -239,7 +239,7 @@ pub(super) fn engine_failure_outcome(app: &dyn BrowserRpcHost) -> Option<Outcome
 /// Checks non-negotiable per-tab guards before running an agent page action:
 /// 0. Fails immediately when the browser engine is unavailable/failed for live-engine actions.
 /// 1. Refuses extension pages (`chrome-extension://`, etc.) except leaving navigations.
-/// 2. Refuses when an HTTP 401 auth challenge requires human sign-in (`sign_in_required`).
+/// 2. Refuses when a sign-in or client certificate requires human input (`sign_in_required`).
 /// 3. Refuses when a JS dialog blocks the tab (`[browser.dialog_open]`), except for `dialog`.
 pub(super) fn check_page_guards(app: &dyn BrowserRpcHost, host_id: u64, action_type: &str) -> Result<(), Outcome> {
     if !runs_without_engine(action_type) && let Some(fail) = engine_failure_outcome(app) {
@@ -260,7 +260,7 @@ pub(super) fn check_page_guards(app: &dyn BrowserRpcHost, host_id: u64, action_t
     if !leaving && let Some(origin) = &tab.prompts.agent_auth_required {
         return Err(Outcome::fail(
             failure_code::SIGN_IN_REQUIRED,
-            format!("The site {origin} requires HTTP sign-in from the user in the browser pane."),
+            format!("The site {origin} requires sign-in or a client certificate from the user in the browser pane."),
         ));
     }
     Ok(())

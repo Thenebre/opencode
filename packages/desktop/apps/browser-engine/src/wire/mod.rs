@@ -144,6 +144,9 @@ pub enum HostMsg {
         pid: u32,
         #[serde(default)]
         prompts: bool,
+        /// The app can answer `EngineMsg::ClientCertRequest`.
+        #[serde(default)]
+        client_certs: bool,
         #[serde(default)]
         extensions: bool,
         #[serde(default)]
@@ -404,6 +407,14 @@ pub enum HostMsg {
     SyncSitePermissions { entries: Vec<SitePermissionEntry> },
     /// The app's answer to an HTTP 401 auth challenge (`EngineMsg::AuthRequest`); `None` cancels.
     AnswerAuth { tab_id: u64, id: u64, username: Option<String>, password: Option<String> },
+    AnswerClientCert {
+        tab_id: u64,
+        id: u64,
+        #[serde(default)]
+        fingerprint: Option<String>,
+        #[serde(default)]
+        user_cancelled: bool,
+    },
     /// The app's answer to a human download Save dialog (`EngineMsg::DownloadSaveRequest`); `None` cancels.
     AnswerDownloadSave { tab_id: u64, id: u64, path: Option<String> },
     /// Marks a tab as agent-driven (cancels native file choosers, skips `beforeunload`, rejects HTTP auth).
@@ -607,6 +618,8 @@ pub enum EngineMsg {
     AuthRequest { tab_id: u64, challenge: AuthChallenge },
     AuthReset { tab_id: u64 },
     AuthAgentRequired { tab_id: u64, origin: String },
+    ClientCertRequest { tab_id: u64, request: ClientCertRequest },
+    ClientCertReset { tab_id: u64 },
     PopupOpen { tab_id: u64, url: String, background: bool },
     PopupBlocked { tab_id: u64, url: String },
     /// A user-activated non-agent page click on an allow-listed app scheme (`slack:`, `vscode:`,

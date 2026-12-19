@@ -11,12 +11,14 @@ const ui = require("@opencode/ui");
 const hostDisplay = require("./host_display");
 
 const settings = {};
+const CLIENT_CERT_SETTINGS = "settings-browser-client-certificates";
 
 // Search entries whose rows live inside the collapsible Advanced disclosure (`settings-view.ts`).
 const ADVANCED_ENTRIES = Object.freeze({
     "settings-browser-remote": true,
     "settings-browser-agent-pages": true,
     "settings-browser-sites": true,
+    [CLIENT_CERT_SETTINGS]: true,
     "settings-browser-cookies": true,
 });
 
@@ -110,6 +112,44 @@ function permissionName(i18n, kind) {
     const key = `settings.sites.permission.${kind}`;
     const translated = i18n.T(key);
     return translated !== key ? translated : kind;
+}
+
+function isolateCertificateText(value, isolate) {
+    // Stored text must not be able to end the surrounding bidi isolate.
+    return `${isolate}${value.replace(/[\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/g, "")}\u2069`;
+}
+
+function clientCertificateRow(env, choice, index) {
+    const i18n = env.I18n;
+    const unknown = i18n.T("settings.clientCertificates.unknown");
+    const host = isolateCertificateText(choice.host, "\u2066");
+    return ui.settingsRow({
+        id: `client-certificate-${index}-${choice.host}`,
+        title: host,
+        description: i18n.T("settings.clientCertificates.details", {
+            subject: isolateCertificateText(choice.subject || unknown, "\u2068"),
+            issuer: isolateCertificateText(choice.issuer || unknown, "\u2068"),
+            expiration: choice.not_after == null ? unknown : i18n.Date(choice.not_after, "dateTime"),
+        }),
+    }, ui.button({
+        text: i18n.T("settings.clientCertificates.remove"),
+        label: i18n.T("settings.clientCertificates.removeForHost", { host }),
+        size: "small",
+        variant: "neutral",
+        onPress: () => env.removeClientCertificate(choice.host),
+    }));
+}
+
+function clientCertificatesSection(env) {
+    const i18n = env.I18n;
+    const choices = env.clientCertificates();
+    const rows = choices.length === 0
+        ? [mutedRow(`${CLIENT_CERT_SETTINGS}-empty`, i18n.T("settings.clientCertificates.none"))]
+        : choices.map((choice, index) => clientCertificateRow(env, choice, index));
+    return ui.col({ key: `setting-${CLIENT_CERT_SETTINGS}`, w: "full", gap: 16 }, [
+        ui.settingsList({ key: `${CLIENT_CERT_SETTINGS}-list`, title: i18n.T("settings.clientCertificates.title") }, rows),
+        ui.text(i18n.T("settings.clientCertificates.note"), NOTE),
+    ]);
 }
 
 // Stateful page renderer holding ephemeral visit state (`closedOver` search target).
@@ -484,6 +524,7 @@ settings.create = function (env, refresh) {
                 ui.settingsList({ key: "settings-browser-sites-list", title: i18n.T("settings.sites.title") }, siteRows),
                 ui.col({ w: "full", gap: 4 }, notes),
             ]));
+            sections.push(clientCertificatesSection(env));
 
             // 4d. Browser data section (`settings-browser-cookies`, UP-117 #65124 confirm before clearing):
             // how the last clear went, else the cookie count (`settings.tsx:259-268`).

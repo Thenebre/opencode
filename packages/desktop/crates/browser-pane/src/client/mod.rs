@@ -336,6 +336,7 @@ pub struct BrowserHost {
     /// Live loopback tunnel proxy configs registered per remote server identity (`ServerKey::as_str()`).
     pub(crate) remote_proxies: HashMap<String, RemoteProxyConfig>,
     pub(crate) site_permissions: crate::prompts::SitePermissions,
+    pub(crate) client_cert_choices: Option<Box<crate::prompts::ClientCertChoices>>,
     pub(crate) site_zoom: SiteZoom,
     pub(crate) audio_prefs: crate::audio::AudioPrefs,
     pub(crate) keep_engine: bool,
@@ -446,6 +447,7 @@ impl BrowserHost {
             closed_tabs: VecDeque::new(),
             remote_proxies: HashMap::new(),
             site_permissions: crate::prompts::SitePermissions::default(),
+            client_cert_choices: None,
             site_zoom: SiteZoom::default(),
             audio_prefs: Default::default(),
             keep_engine: false,

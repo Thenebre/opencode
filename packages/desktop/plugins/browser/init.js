@@ -116,6 +116,11 @@ function settingsEntries(i18n, caps) {
             keywords: "site permissions camera microphone location notifications clipboard",
         },
         {
+            id: "settings-browser-client-certificates",
+            title: i18n.T("settings.clientCertificates.title"),
+            keywords: "client certificates mutual tls mtls forget remove",
+        },
+        {
             id: "settings-browser-cookies",
             title: i18n.T("settings.cookies.title"),
             keywords: "cookies sign out browsing data history clear",
@@ -335,6 +340,7 @@ module.exports = plugin.defineWindow((ctx) => {
     const stored = Store.Value("history", { visits: [] });
     const prefsStore = Store.Value("preferences", { linksInOpenCode: false, agentPages: true, advanced: false, welcomed: false });
     const sitePermsStore = Store.Value("rune.sitePermissions", []);
+    const clientCertStore = Store.Value("rune.clientCertificates", []);
     const extensionsStore = Store.Value("extensions", []);
     const extContract = Contracts.Use("browser.extensions");
     const profileContract = Contracts.Use("browser.profile");
@@ -1962,6 +1968,20 @@ module.exports = plugin.defineWindow((ctx) => {
         sitePermsStore.Set(nextList);
     }
 
+    function clientCertificatesList() {
+        const choices = clientCertStore.Get();
+        return Array.isArray(choices) ? choices.filter((choice) =>
+            choice != null && typeof choice === "object"
+            && typeof choice.host === "string" && choice.host.length > 0
+            && typeof choice.subject === "string" && typeof choice.issuer === "string"
+            && (choice.not_after == null || Number.isFinite(choice.not_after))
+        ) : [];
+    }
+
+    function removeClientCertificate(host) {
+        clientCertStore.Set(clientCertificatesList().filter((choice) => choice.host !== host));
+    }
+
     function storedExtensions() {
         const raw = extensionsStore.Get();
         return Array.isArray(raw) ? raw : [];
@@ -2001,6 +2021,7 @@ module.exports = plugin.defineWindow((ctx) => {
     extensionsStore.Changed.Connect(() => {
         refreshSettings();
     });
+    clientCertStore.Changed.Connect(() => refreshSettings());
 
     let _extDialogs = null;
     function getExtDialogs() {
@@ -2038,6 +2059,8 @@ module.exports = plugin.defineWindow((ctx) => {
             sitePermissionsList,
             setSitePermission,
             removeSitePermission,
+            clientCertificatesList,
+            removeClientCertificate,
             clearVisits,
             renderExtensions: (view) => {
                 const ext = extContract.Get();

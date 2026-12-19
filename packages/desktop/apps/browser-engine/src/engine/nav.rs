@@ -14,6 +14,7 @@ impl EngineManager {
         &mut self,
         mach_service: Option<String>,
         prompts: bool,
+        client_certs: bool,
         extensions: bool,
         download_save: bool,
         tab_lifecycle: bool,
@@ -21,6 +22,7 @@ impl EngineManager {
         cpu_shm_version: u32,
     ) {
         self.prompt_shared.enabled.store(prompts, Ordering::Relaxed);
+        self.prompt_shared.client_certs.store(client_certs, Ordering::Relaxed);
         self.app_handles_ext_tabs = extensions;
         self.downloads.set_download_save_enabled(download_save);
         self.software_mode.note_host_reset();
@@ -86,11 +88,7 @@ impl EngineManager {
         });
         for (&tab_id, t) in &self.tabs {
             t.menu.cancel_all();
-            if prompts {
-                t.prompts.replay_pending(tab_id, &self.out_tx);
-            } else {
-                t.prompts.dismiss_all();
-            }
+            t.prompts.replay_pending(tab_id, &self.out_tx, prompts, client_certs);
         }
         for ext_id in &self.rejected_exts {
             let _ = self.out_tx.send(EngineMsg::ExtensionIntegrityFailed { ext_id: ext_id.clone() });
@@ -166,6 +164,9 @@ impl EngineManager {
             match self.contexts.gate_navigation(tab_id, &url) {
                 Ok(true) => {
                     self.ensure_tab_unfrozen(tab_id);
+                    if let Some(t) = self.tabs.get(&tab_id) {
+                        t.prompts.client_certs.dismiss(!is_agent, tab_id, Some(&self.out_tx));
+                    }
                     if self.gate_remote_sign_in_nav(tab_id, &url) {
                         self.mark_tab_waiting_sign_in(tab_id);
                     } else if let Some(t) = self.tabs.get(&tab_id) {
@@ -204,6 +205,8 @@ impl EngineManager {
         if let Some(t) = self.tabs.get(&tab_id) {
             if self.contexts.is_tab_ready(tab_id) {
                 if !self.refuse_history_nav_if_inherited(tab_id, t, delta) {
+                    let user_navigation = !t.prompts.agent_driven.load(Ordering::Acquire);
+                    t.prompts.client_certs.dismiss(user_navigation, tab_id, Some(&self.out_tx));
                     if delta < 0 { t.browser.go_back(); } else { t.browser.go_forward(); }
                 }
             } else if self.contexts.is_tab_suspended(tab_id) {
@@ -220,6 +223,8 @@ impl EngineManager {
         }
         if let Some(t) = self.tabs.get(&tab_id) {
             if self.contexts.is_tab_ready(tab_id) {
+                let user_navigation = !t.prompts.agent_driven.load(Ordering::Acquire);
+                t.prompts.client_certs.dismiss(user_navigation, tab_id, Some(&self.out_tx));
                 if ignore_cache { t.browser.reload_ignore_cache(); } else { t.browser.reload(); }
             } else if self.contexts.is_tab_suspended(tab_id) {
                 self.send_refused(tab_id, "browser.proxy.required");
@@ -319,6 +324,7 @@ impl EngineManager {
                         }
                         *t.prompts.proxy.lock().unwrap() = None;
                         t.deferred_initial.store(false, Ordering::Release);
+                        t.prompts.client_certs.dismiss(false, tid, Some(&self.out_tx));
                         let mut s = t.snap.lock().unwrap();
                         if s.loading {
                             s.loading = false;

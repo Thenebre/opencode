@@ -442,7 +442,7 @@ impl EngineManager {
         self.release_preview(tab_id, tab.preview.as_ref());
         self.permissions.on_tab_closed(tab_id);
         tab.menu.cancel_all();
-        tab.prompts.dismiss_all();
+        tab.prompts.dismiss_all(tab_id, &self.out_tx);
         tab.close_cef(true, &self.events);
         self.release_tab_context(tab_id);
         if !tab.isolated
@@ -464,7 +464,7 @@ impl EngineManager {
             }
             self.release_preview(tab_id, tab.preview.as_ref());
             tab.menu.cancel_all();
-            tab.prompts.dismiss_all();
+            tab.prompts.dismiss_all(tab_id, &self.out_tx);
             tab.download_alive.store(false, Ordering::Release);
             tab.close_cef(true, &self.events);
             self.downloads.close_tab(tab_id, tab.download_gen);

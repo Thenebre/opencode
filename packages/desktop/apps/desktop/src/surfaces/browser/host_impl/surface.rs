@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use browser_pane::{ContextKind, PermissionStore, PreviewSpec, TabDriver};
+use browser_pane::{ContextKind, PermissionStore, PreviewSpec, TabDriver, prompts::ClientCertStore};
 use browser_policy::{AppSchemeSource, Refusal};
 use opencode_feature_annotations::quote::QuoteHost;
 use opencode_kit::client::Server;
@@ -206,6 +206,7 @@ impl BrowserSurfaceHost for App {
     fn blur_composer_and_plugin_fields(&mut self) { self.composer.focused = false; crate::plugin_host::blur_fields(self); }
     fn browser_pref_bool(&self, key: &str, default: bool) -> bool { super::super::native::browser_pref_bool(key, default) }
     fn permission_store(&self) -> PermissionStore { super::super::permission_store() }
+    fn client_cert_store(&self) -> Box<dyn ClientCertStore> { Box::new(super::super::ClientCertStore) }
     fn is_embed_tab(&self, tab_id: u64) -> bool { crate::plugin_host::native::embeds::is_embed_tab(self, tab_id) }
     fn has_embed_pending_cdp(&self) -> bool { !self.kernel.slots.untracked(&EMBEDS).pending_cdp.is_empty() }
     fn has_focused_embed_tab(&self) -> bool { self.kernel.slots.untracked(&EMBEDS).focused_embed_tab.is_some() }

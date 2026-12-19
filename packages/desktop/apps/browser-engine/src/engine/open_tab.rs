@@ -221,7 +221,7 @@ impl EngineManager {
             (),
             Some(selection.clone()),
         );
-        let prompts = Arc::new(crate::prompts::TabPrompts::default());
+        let prompts = Arc::new(crate::prompts::TabPrompts::new(&self.prompt_shared));
         prompts.open_as(agent_driven, preview_grant.is_some());
         *prompts.proxy.lock().unwrap() = proxy_cfg;
         let favicon = Arc::new(crate::favicon::TabFavicon::default());

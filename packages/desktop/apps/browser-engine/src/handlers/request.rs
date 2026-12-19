@@ -19,8 +19,9 @@ use super::{
     block_device_guards_for_browser, cef_frame_id, emit_refused, emit_tab_meta, emit_web_nav,
     is_about_blank,
 };
+use crate::client_cert::Endpoint;
 use crate::output::Output;
-use crate::wire::{EngineMsg, TabSnapshot};
+use crate::wire::{ContextKind, EngineMsg, TabSnapshot};
 
 wrap_resource_request_handler! {
     pub struct TabResourceRequestHandler {
@@ -301,7 +302,7 @@ wrap_request_handler! {
                 return 1;
             }
             if is_main && !is_agent && self.ext_policy.matches_allowed_ext(&url, None) {
-                self.prompts.set_pending_top_url(Some(url));
+                self.begin_navigation(url, user_gesture != 0 && is_redirect == 0);
                 return 0;
             }
             let roots = self.file_roots.lock().unwrap().clone();
@@ -310,7 +311,7 @@ wrap_request_handler! {
                 return 1;
             }
             if is_main {
-                self.prompts.set_pending_top_url(Some(url.clone()));
+                self.begin_navigation(url.clone(), user_gesture != 0 && is_redirect == 0);
             } else if crate::extensions::manifest::is_extension_scheme(&url)
                 && let Some(fid) = sub_frame_id
             {
@@ -451,18 +452,32 @@ wrap_request_handler! {
             )
         }
 
-        // Client certificate requests are always cancelled so no client cert is ever sent (`#63002`).
         fn on_select_client_certificate(
             &self,
             _browser: Option<&mut Browser>,
-            _is_proxy: ::std::os::raw::c_int,
-            _host: Option<&CefString>,
-            _port: ::std::os::raw::c_int,
-            _certificates: Option<&[Option<X509Certificate>]>,
+            is_proxy: ::std::os::raw::c_int,
+            host: Option<&CefString>,
+            port: ::std::os::raw::c_int,
+            certificates: Option<&[Option<X509Certificate>]>,
             callback: Option<&mut SelectClientCertificateCallback>,
         ) -> ::std::os::raw::c_int {
-            if let Some(cb) = callback {
-                cb.select(None);
+            let Some(callback) = callback else { return 1 };
+            if !self.prompt_shared.client_certs.load(Ordering::Relaxed) {
+                callback.select(None);
+                return 1;
+            }
+            match self.client_cert_endpoint(is_proxy, host, port, certificates) {
+                Some(target) if self.prompts.agent_driven.load(Ordering::Acquire) => {
+                    callback.select(None);
+                    self.prompts.client_certs.notify_agent_if_first_party(target, self.tab_id, &self.out_tx);
+                }
+                Some((endpoint, third_party)) => {
+                    self.prompts.client_certs.hold(
+                        (endpoint, third_party), callback, certificates.unwrap_or_default(), self.tab_id,
+                        || self.prompt_shared.next_id(), &self.out_tx,
+                    );
+                }
+                _ => callback.select(None),
             }
             1
         }
@@ -558,6 +573,40 @@ wrap_request_handler! {
 }
 
 impl TabRequestHandler {
+    fn begin_navigation(&self, url: String, user_navigation: bool) {
+        self.prompts.client_certs.dismiss(user_navigation, self.tab_id, Some(&self.out_tx));
+        self.prompts.set_pending_top_url(Some(url));
+    }
+
+    fn client_cert_endpoint(
+        &self,
+        is_proxy: i32,
+        host: Option<&CefString>,
+        port: i32,
+        certificates: Option<&[Option<X509Certificate>]>,
+    ) -> Option<(Endpoint, bool)> {
+        if is_proxy != 0 || !self.context_ready.load(Ordering::Acquire)
+            || self.preview.is_some() || self.ext_policy.popup_ext_id.is_some()
+            || !certificates.is_some_and(|certs| certs.iter().any(Option::is_some))
+        {
+            return None;
+        }
+        let endpoint = Endpoint::new(host?, port)?;
+        let top = {
+            let snap = self.snap.lock().unwrap();
+            if !matches!(
+                snap.context,
+                ContextKind::Default | ContextKind::Private | ContextKind::RemoteServer { .. }
+            ) {
+                return None;
+            }
+            snap.url.clone()
+        };
+        let matches_top = endpoint.matches(&top)
+            || self.prompts.pending_top_url().is_some_and(|url| endpoint.matches(&url));
+        Some((endpoint, !matches_top))
+    }
+
     fn refuse_preview_nav(&self, url: String, user_gesture: bool) {
         if user_gesture
             && url.len() <= crate::prompts::MAX_POPUP_URL_BYTES

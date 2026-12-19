@@ -7,7 +7,7 @@ mod types;
 pub use engine::EngineMsg;
 pub use host::HostMsg;
 pub use types::{
-    AuthChallenge, ContextKind, ContextMenuCommand, DialogKind, ExtensionActionSnapshot,
+    AuthChallenge, ClientCertCandidate, ClientCertRequest, ContextKind, ContextMenuCommand, DialogKind, ExtensionActionSnapshot,
     ExtensionMenuGroup, ExtensionMenuItem, ExtensionMenuItemKind, PageContextMenu, PageDialog,
     PermissionKind, PermissionPrompt, RemoteProxyConfig, SitePermissionEntry,
 };

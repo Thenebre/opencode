@@ -21,8 +21,8 @@ fn mouse_event(x: f32, y: f32, mods: u8, held_buttons: u32) -> MouseEvent {
 impl EngineManager {
     pub(super) fn handle_msg(&mut self, msg: HostMsg) -> bool {
         match msg {
-            HostMsg::Hello { mach_service, prompts, extensions, download_save, tab_lifecycle, software_frames, cpu_shm_version, .. } => {
-                self.handle_hello(mach_service, prompts, extensions, download_save, tab_lifecycle, software_frames, cpu_shm_version);
+            HostMsg::Hello { mach_service, prompts, client_certs, extensions, download_save, tab_lifecycle, software_frames, cpu_shm_version, .. } => {
+                self.handle_hello(mach_service, prompts, client_certs, extensions, download_save, tab_lifecycle, software_frames, cpu_shm_version);
             }
             HostMsg::OpenTab {
                 tab_id, url, width_pt, height_pt, scale, focused, file_roots: _,
@@ -60,6 +60,7 @@ impl EngineManager {
                 if let Some(t) = self.tabs.get(&tab_id) {
                     t.browser.stop_load();
                     t.prompts.clear_auth_on_nav(tab_id, &self.out_tx);
+                    t.prompts.client_certs.dismiss(false, tab_id, Some(&self.out_tx));
                 }
             }
             HostMsg::SetZoom { tab_id, factor } => {
@@ -294,6 +295,15 @@ impl EngineManager {
             HostMsg::AnswerAuth { tab_id, id, username, password } => {
                 if let Some(t) = self.tabs.get(&tab_id) {
                     t.prompts.answer_auth(id, username.as_deref(), password.as_deref());
+                }
+            }
+            HostMsg::AnswerClientCert { tab_id, id, fingerprint, user_cancelled } => {
+                if let Some(t) = self.tabs.get(&tab_id) {
+                    let allowed = self.contexts.is_tab_ready(tab_id)
+                        && !t.prompts.agent_driven.load(Ordering::Acquire);
+                    t.prompts.client_certs.answer(
+                        id, fingerprint.as_deref().filter(|_| allowed), allowed && user_cancelled && fingerprint.is_none(),
+                    );
                 }
             }
             HostMsg::AnswerDownloadSave { tab_id, id, path } => {

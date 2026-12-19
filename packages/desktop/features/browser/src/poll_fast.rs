@@ -422,6 +422,7 @@ fn empty_prompts_and_wake_settled(
     prompts.visible_tab.is_none()
         && prompts.dialog_target.is_none()
         && prompts.auth_target.is_none()
+        && prompts.client_cert_target.is_none()
         && prompts.perm_target.is_none()
         && prompts.forms_empty()
         && b.visibility.poll_wake.get().is_settled(now_clock, filter_wake)
@@ -458,18 +459,20 @@ fn is_live_tabs_poll_quiet(
     if prompts.visible_tab != prompt_tab_id {
         return false;
     }
-    let (dialog_key, auth_key, perm_key) =
+    let (dialog_key, auth_key, perm_key, cert_key) =
         match prompt_tab_id.and_then(|id| host.tab(id).map(|t| (id, t))) {
             Some((id, t)) => (
                 t.prompts.dialog.open().map(|d| (id, d.id)),
                 t.prompts.auth.active().map(|c| (id, c.challenge.id)),
                 t.prompts.permission.active().map(|q| (id, q.request.id)),
+                super::prompts::client_cert_focus_target(t),
             ),
-            None => (None, None, None),
+            None => (None, None, None, None),
         };
     if prompts.dialog_target != dialog_key
         || prompts.auth_target != auth_key
         || prompts.perm_target != perm_key
+        || prompts.client_cert_target != cert_key
         || prompts.has_unsynced_visible_forms(host)
     {
         return false;

@@ -21,6 +21,9 @@ pub enum HostMsg {
         /// This app shows and answers page dialogs, permissions, and HTTP auth (`prompts.rs`).
         #[serde(default)]
         prompts: bool,
+        /// The app can answer `EngineMsg::ClientCertRequest`.
+        #[serde(default)]
+        client_certs: bool,
         /// This app handles extension-initiated tab opens (`EngineMsg::ExtensionOpenTab`).
         #[serde(default)]
         extensions: bool,
@@ -220,6 +223,14 @@ pub enum HostMsg {
         id: u64,
         username: Option<String>,
         password: Option<String>,
+    },
+    AnswerClientCert {
+        tab_id: u64,
+        id: u64,
+        #[serde(default)]
+        fingerprint: Option<String>,
+        #[serde(default)]
+        user_cancelled: bool,
     },
     AnswerDownloadSave { tab_id: u64, id: u64, path: Option<String> },
     SetAgentDriven { tab_id: u64, agent_driven: bool },

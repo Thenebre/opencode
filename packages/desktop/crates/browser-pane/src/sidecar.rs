@@ -251,6 +251,7 @@ impl BrowserHost {
             opens: self.pending_open_msgs(),
             extension_args,
             profile_permissions: self.site_permissions.list().to_vec(),
+            client_certs: self.client_cert_choices.is_some(),
             preview_chunk_budget: self.preview_chunk_budget.clone(),
             software_frames: self.prefers_software_frames(),
             cpu_pixels_mode: self.cpu_pixels_mode.clone(),

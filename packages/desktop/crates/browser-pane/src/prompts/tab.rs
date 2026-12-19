@@ -29,6 +29,7 @@ impl TabPromptState {
         self.dialog.rearm(now);
         self.permission.rearm(now);
         self.auth.rearm(now);
+        self.rearm_client_cert(now);
         self.popup.rearm(now);
         self.blocked_guard.rearm(now);
     }
@@ -46,7 +47,7 @@ impl TabPromptState {
     }
 
     pub fn has_blocking_modal(&self) -> bool {
-        self.dialog.open().is_some() || self.auth.active().is_some()
+        self.dialog.open().is_some() || self.auth.active().is_some() || self.client_cert().is_some()
     }
 
     /// The tab waits on the user: a page dialog, a permission request or a sign-in (official
@@ -56,7 +57,7 @@ impl TabPromptState {
     }
 
     pub fn wake_at(&self) -> Option<Instant> {
-        [self.dialog.wake_at(), self.permission.wake_at(), self.auth.wake_at(), self.popup.wake_at(), self.blocked_guard.wake_at()]
+        [self.dialog.wake_at(), self.permission.wake_at(), self.auth.wake_at(), self.client_cert_wake_at(), self.popup.wake_at(), self.blocked_guard.wake_at()]
             .into_iter()
             .flatten()
             .min()
@@ -66,6 +67,7 @@ impl TabPromptState {
         self.dialog.reset();
         self.permission = PermissionGate::Idle;
         self.auth = AuthGate::Idle;
+        self.client_certs = None;
         self.popup = PopupGate::Idle;
         self.document = 0;
         self.doc = DocumentPromptState::default();
@@ -87,6 +89,9 @@ impl TabPromptState {
         self.user_takeovers = self.user_takeovers.wrapping_add(1);
         self.auth_attempts.clear();
         self.auth_dismissed.clear();
+        if let Some(certs) = &mut self.client_certs {
+            certs.clear_dismissed();
+        }
         self.popup.dismiss();
         self.doc.document_input = false;
     }
@@ -146,6 +151,8 @@ impl TabPromptState {
                 (1u8, a.challenge.id, a.attempt, a.asked, queue.len(), a.input.is_live()).hash(h);
             },
         }
+        self.client_cert().map(|q| (q.request.id, q.armed(), q.selected, q.remember)).hash(h);
+        self.client_certs_waiting().hash(h);
         match &self.popup {
             PopupGate::Idle => 0u8.hash(h),
             PopupGate::Blocked { url, count, input } => (1u8, url, *count, input.is_live()).hash(h),

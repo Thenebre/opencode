@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use browser_pane::{ContextKind, PermissionStore, PreviewSpec, TabDriver};
+use browser_pane::{ContextKind, PermissionStore, PreviewSpec, TabDriver, prompts::ClientCertStore};
 use browser_policy::{AppSchemeSource, Refusal};
 use opencode_kit::client::Server;
 use opencode_kit::model::{NoteComment, SessionInfo};
@@ -110,6 +110,7 @@ pub trait BrowserSurfaceHost: BrowserLinksHost {
     fn browser_preview_supported(&self) -> bool;
     fn browser_pref_bool(&self, key: &str, default: bool) -> bool;
     fn permission_store(&self) -> PermissionStore;
+    fn client_cert_store(&self) -> Box<dyn ClientCertStore>;
     fn is_embed_tab(&self, tab_id: u64) -> bool;
     fn has_embed_pending_cdp(&self) -> bool;
     fn has_focused_embed_tab(&self) -> bool;

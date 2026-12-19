@@ -319,6 +319,7 @@ impl BrowserHost {
             EngineMsg::Dialog { .. } | EngineMsg::DialogsReset { .. }
             | EngineMsg::PermissionRequest { .. } | EngineMsg::PermissionDismissed { .. }
             | EngineMsg::AuthRequest { .. } | EngineMsg::AuthReset { .. } | EngineMsg::AuthAgentRequired { .. }
+            | EngineMsg::ClientCertRequest { .. } | EngineMsg::ClientCertReset { .. }
             | EngineMsg::PopupOpen { .. } | EngineMsg::PopupBlocked { .. }
             | EngineMsg::AppLinkBlocked { .. } | EngineMsg::PasskeyRefused { .. }
             | EngineMsg::FileChooserBlocked { .. } | EngineMsg::CopiedImage { .. } | EngineMsg::CopyImageFailed { .. }

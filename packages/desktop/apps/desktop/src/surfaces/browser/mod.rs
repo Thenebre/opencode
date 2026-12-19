@@ -171,6 +171,19 @@ mod native {
         }
     }
 
+    pub(crate) struct ClientCertStore;
+
+    impl browser_pane::prompts::ClientCertStore for ClientCertStore {
+        fn read(&self) -> Option<String> {
+            crate::storage::text("plugin.browser", "rune.clientCertificates").map(|text| text.to_string())
+        }
+
+        fn write(&self, json: String) {
+            crate::storage::set("plugin.browser", "rune.clientCertificates", json);
+            crate::plugin_host::services::store::store_changed("browser", "rune.clientCertificates");
+        }
+    }
+
     /// Whether `url` is a local/loopback/unspecified HTTP(S) address (`127.0.0.0/8`, `0.0.0.0/8`,
     /// `localhost`, `*.localhost`, `[::1]`, `[::]`, IPv4-mapped IPv6, octal/hex/decimal forms).
     fn is_local_or_loopback_http_url(url: &str) -> bool {
@@ -272,6 +285,10 @@ mod native {
         }
 
         pub fn setup_browser(&mut self, waker: Waker) {
+            let client_certs = self.persists().then(|| {
+                <Self as opencode_feature_browser::host::BrowserSurfaceHost>::client_cert_store(self)
+            });
+            self.workspace_panes.browser.host.enable_client_certificates(client_certs);
             self.workspace_panes.browser.overlay.set_waker(waker.clone());
             self.workspace_panes.browser.host.set_waker(waker);
             self.workspace_panes.browser.host.set_shell_shortcut(claims_app_shortcut);
@@ -663,4 +680,4 @@ mod native {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use native::permission_store;
+pub(crate) use native::{ClientCertStore, permission_store};

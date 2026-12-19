@@ -42,6 +42,7 @@ use crate::wire::{
 #[derive(Clone, Default)]
 pub struct PromptShared {
     pub enabled: Arc<AtomicBool>,
+    pub client_certs: Arc<AtomicBool>,
     next_id: Arc<AtomicU64>,
     active_trace_tab: Arc<AtomicU64>,
 }
@@ -132,6 +133,7 @@ pub struct TabPrompts {
     dialogs: Mutex<Vec<(PageDialog, JsdialogCallback)>>,
     permissions: Mutex<Vec<HeldPermission>>,
     auth: Mutex<Vec<(AuthChallenge, AuthCallback)>>,
+    pub(crate) client_certs: crate::client_cert::TabClientCerts,
     pending_top_url: Mutex<Option<String>>,
     /// Tracks in-flight (pre-commit) `chrome-extension://` sub-frame navigations keyed by CEF
     /// frame identifier until commit, cancel/error, main-frame nav, or renderer crash — NO
@@ -155,6 +157,13 @@ fn media_bits(kinds: &[PermissionKind]) -> u32 {
 }
 
 impl TabPrompts {
+    pub fn new(shared: &PromptShared) -> Self {
+        Self {
+            client_certs: crate::client_cert::TabClientCerts::new(shared.client_certs.clone()),
+            ..Self::default()
+        }
+    }
+
     /// The tab's driver as it opens; a preview or agent-driven tab is print-gated from birth.
     pub fn open_as(&self, agent_driven: bool, preview: bool) {
         self.agent_driven.store(agent_driven, Ordering::Release);
@@ -275,6 +284,7 @@ impl TabPrompts {
 
     pub fn is_covered(&self) -> bool {
         !self.dialogs.lock().unwrap().is_empty() || !self.auth.lock().unwrap().is_empty()
+            || self.client_certs.is_pending()
     }
 
     pub fn has_any_pending_ext_subframe(&self) -> bool {
@@ -553,9 +563,15 @@ impl TabPrompts {
         }
         self.clear_permissions_on_origin_change(tab_id, None, out_tx);
         self.clear_auth_on_nav(tab_id, out_tx);
+        self.client_certs.dismiss(true, tab_id, Some(out_tx));
     }
 
-    pub fn dismiss_all(&self) {
+    pub fn dismiss_all(&self, tab_id: u64, out_tx: &Output) {
+        self.dismiss_page_prompts();
+        self.client_certs.dismiss(false, tab_id, Some(out_tx));
+    }
+
+    fn dismiss_page_prompts(&self) {
         self.trace_pid.store(0, Ordering::Release);
         for (_, cb) in std::mem::take(&mut *self.dialogs.lock().unwrap()) {
             cb.cont(0, None);
@@ -574,7 +590,20 @@ impl TabPrompts {
         }
     }
 
-    pub fn replay_pending(&self, tab_id: u64, out_tx: &Output) {
+    pub fn replay_pending(&self, tab_id: u64, out_tx: &Output, page_prompts: bool, client_certs: bool) {
+        if client_certs {
+            self.client_certs.replay(tab_id, out_tx);
+        } else {
+            self.client_certs.dismiss(true, tab_id, None);
+        }
+        if page_prompts {
+            self.replay_page_prompts(tab_id, out_tx);
+        } else {
+            self.dismiss_page_prompts();
+        }
+    }
+
+    fn replay_page_prompts(&self, tab_id: u64, out_tx: &Output) {
         for (dialog, _) in self.dialogs.lock().unwrap().iter() {
             let _ = out_tx.send(EngineMsg::Dialog { tab_id, dialog: dialog.clone() });
         }

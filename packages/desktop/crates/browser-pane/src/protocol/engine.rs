@@ -4,7 +4,7 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
 use super::{
-    AuthChallenge, CpuPixelFormat, DownloadFile, ExtensionActionSnapshot, PageContextMenu,
+    AuthChallenge, ClientCertRequest, CpuPixelFormat, DownloadFile, ExtensionActionSnapshot, PageContextMenu,
     PageDialog, PermissionPrompt, PickedElement, PreviewKindTag, TabSnapshot, WireCookie,
 };
 
@@ -152,6 +152,8 @@ pub enum EngineMsg {
     AuthRequest { tab_id: u64, challenge: AuthChallenge },
     AuthReset { tab_id: u64 },
     AuthAgentRequired { tab_id: u64, origin: String },
+    ClientCertRequest { tab_id: u64, request: ClientCertRequest },
+    ClientCertReset { tab_id: u64 },
     PopupOpen { tab_id: u64, url: String, background: bool },
     PopupBlocked { tab_id: u64, url: String },
     /// A user-activated non-agent page click on an allow-listed app scheme was cancelled in CEF

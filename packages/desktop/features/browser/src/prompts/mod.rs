@@ -32,6 +32,11 @@ pub(super) const AUTH_USER_KEY: &str = "browser-auth-user";
 pub(super) const AUTH_PASS_KEY: &str = "browser-auth-pass";
 pub(super) const AUTH_CANCEL_KEY: &str = "browser-auth-cancel";
 pub(super) const AUTH_SUBMIT_KEY: &str = "browser-auth-submit";
+pub(super) const CERT_CARD_KEY: &str = "browser-cert-card";
+pub(super) const CERT_OPTION_KEY: &str = "browser-cert-option-";
+pub(super) const CERT_REMEMBER_KEY: &str = "browser-cert-remember";
+pub(super) const CERT_CANCEL_KEY: &str = "browser-cert-cancel";
+pub(super) const CERT_USE_KEY: &str = "browser-cert-use";
 
 /// Per-tab UI draft state for an open JavaScript dialog.
 #[derive(Default)]
@@ -59,6 +64,7 @@ pub struct PromptUiState {
     pub dialog_target: Option<(u64, u64)>,
     /// `(tab_id, auth_id)` currently focused for the active open browser tab.
     pub auth_target: Option<(u64, u64)>,
+    pub(crate) client_cert_target: Option<(u64, u64)>,
     /// `(tab_id, request_id)` for the active site permission bar (`prompts.tsx:467` focus handoff).
     pub perm_target: Option<(u64, u64)>,
     /// Per-tab JS dialog draft buffers and repeat-suppression flags keyed by `tab_id`.
@@ -119,10 +125,19 @@ pub fn active_open_browser_tab_id(s: &dyn BrowserSurfaceHost) -> Option<u64> {
     super::poll::pane_is_open(pane, side_open, bottom_open).then_some(id)
 }
 
+pub(crate) fn client_cert_focus_target(tab: &browser_pane::BrowserTab) -> Option<(u64, u64)> {
+    if tab.prompts.dialog.open().is_some() || tab.prompts.auth.active().is_some() { return None; }
+    Some((tab.id, tab.prompts.client_cert()?.request.id))
+}
+
 /// Returns a stable tab-scoped Rune element key (`{base}-{tab_id}`) so simultaneous panes never
 /// collide and shifting focus between panes never swaps or remounts prompt controls.
 pub(super) fn pane_modal_key(base: &'static str, tab_id: u64) -> String {
     format!("{base}-{tab_id}")
+}
+
+fn client_cert_option_key(tab_id: u64, index: usize) -> String {
+    format!("{CERT_OPTION_KEY}{index}-{tab_id}")
 }
 
 pub static BROWSER_PROMPTS: Slot<PromptUiState> = Slot::new();
@@ -138,7 +153,7 @@ fn matches_pane_key(key: Option<&str>, bases: &[&str]) -> bool {
 
 /// Whether `key` is a control owned by an open in-pane browser modal (`{base}-{tab_id}`).
 pub(super) fn is_modal_key(key: Option<&str>) -> bool {
-    matches_pane_key(
+    is_client_cert_key(key) || matches_pane_key(
         key,
         &[
             PROMPT_CARD_KEY,
@@ -153,6 +168,13 @@ pub(super) fn is_modal_key(key: Option<&str>) -> bool {
             AUTH_SUBMIT_KEY,
         ],
     )
+}
+
+fn is_client_cert_key(key: Option<&str>) -> bool {
+    matches_pane_key(key, &[CERT_CARD_KEY, CERT_REMEMBER_KEY, CERT_CANCEL_KEY, CERT_USE_KEY])
+        || key.and_then(|key| key.strip_prefix(CERT_OPTION_KEY))
+            .and_then(|tail| tail.rsplit_once('-'))
+            .is_some_and(|(index, tab)| index.parse::<usize>().is_ok() && tab.parse::<u64>().is_ok())
 }
 
 fn is_perm_key(key: Option<&str>) -> bool {
@@ -244,6 +266,7 @@ pub fn sync_ui(s: &mut dyn BrowserSurfaceHost, tx: &mut Tx) {
             s.browser_mut().host.rearm_tab_prompts(tid);
         }
     }
+    let cert_target = tab_id.and_then(|id| s.browser_untracked().host.tab(id)).and_then(client_cert_focus_target);
     let forms_dirty = {
         let host = &s.browser_untracked().host;
         let (dialog_key, auth_key, perm_key) = match tab_id.and_then(|id| host.tab(id).map(|t| (id, t))) {
@@ -260,7 +283,9 @@ pub fn sync_ui(s: &mut dyn BrowserSurfaceHost, tx: &mut Tx) {
         let active_missing_auth =
             auth_key.is_some_and(|(tid, aid)| ui.auths.get(&tid).is_none_or(|f| f.id != aid));
         let dirty = active_missing_dialog || active_missing_auth || ui.has_unsynced_visible_forms(host);
-        if ui.dialog_target == dialog_key && ui.auth_target == auth_key && ui.perm_target == perm_key && !dirty {
+        if ui.dialog_target == dialog_key && ui.auth_target == auth_key && ui.perm_target == perm_key
+            && ui.client_cert_target == cert_target && !dirty
+        {
             return;
         }
         dirty
@@ -386,7 +411,7 @@ pub fn sync_ui(s: &mut dyn BrowserSurfaceHost, tx: &mut Tx) {
                 ui.perm_target = Some((tid, pid));
                 // Match `prompts.tsx:467` & `page-prompts.ts:213` (`bar = page && !agent`): never
                 // pull keyboard focus on an agent-driven tab, and only focus the first (deny) button.
-                if !agent && !has_dialog && !has_auth && (in_browser || !user_elsewhere) {
+                if !agent && !has_dialog && !has_auth && cert_target.is_none() && (in_browser || !user_elsewhere) {
                     focus_target = Some((tid, if keep_profile { "browser-perm-never" } else { "browser-perm-block" }));
                 }
             }
@@ -397,9 +422,17 @@ pub fn sync_ui(s: &mut dyn BrowserSurfaceHost, tx: &mut Tx) {
             }
         }
     }
+    if ui.client_cert_target != cert_target {
+        ui.client_cert_target = cert_target;
+        if let Some((tid, _)) = cert_target {
+            if in_browser || !user_elsewhere { focus_target = Some((tid, CERT_CANCEL_KEY)); }
+        } else if is_client_cert_key(tx.focused()) && !has_dialog && !has_auth {
+            restore_surface = true;
+        }
+    }
     if let Some((tid, target)) = focus_target {
         tx.focus(pane_modal_key(target, tid), true);
-    } else if restore_surface {
+    } else if restore_surface && cert_target.is_none() {
         tx.focus("browser-surface", false);
     }
 }

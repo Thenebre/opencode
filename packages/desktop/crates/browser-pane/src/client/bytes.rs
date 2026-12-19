@@ -81,6 +81,7 @@ fn extension_action_bytes(a: &ExtensionActionSnapshot) -> usize {
 
 fn engine_msg_heap_bytes(msg: &EngineMsg) -> usize {
     match msg {
+        EngineMsg::ClientCertRequest { request, .. } => request.heap_bytes(),
         EngineMsg::CopiedImage { png_b64, .. } => png_b64.capacity(),
         EngineMsg::CopiedText { text, .. } => text.capacity(),
         EngineMsg::CpuFrame { bgra_b64, .. } => bgra_b64.capacity(),
@@ -133,6 +134,11 @@ impl BrowserHost {
             .saturating_add(self.unthrottled_tabs.capacity().saturating_mul(size_of::<u64>() + 1))
             .saturating_add(self.retained_hidden.capacity().saturating_mul(size_of::<u64>()))
             .saturating_add(self.site_permissions.estimated_bytes())
+            .saturating_add(
+                self.client_cert_choices
+                    .as_ref()
+                    .map_or(0, |choices| choices.estimated_bytes()),
+            )
             .saturating_add(self.site_zoom.estimated_bytes());
 
         for t in &self.tabs {
@@ -143,6 +149,12 @@ impl BrowserHost {
                 .saturating_add(opt_str_cap(&t.favicon))
                 .saturating_add(opt_str_cap(&t.refusal))
                 .saturating_add(t.find.query().len())
+                .saturating_add(
+                    t.prompts
+                        .client_certs
+                        .as_ref()
+                        .map_or(0, |certs| certs.estimated_bytes()),
+                )
                 .saturating_add(t.files.capacity().saturating_mul(size_of::<DownloadFile>()))
                 .saturating_add(t.files.iter().fold(0usize, |a, f| a.saturating_add(download_bytes(f))))
                 .saturating_add(t.file_roots.capacity().saturating_mul(size_of::<String>()))

@@ -327,6 +327,7 @@ impl crate::BrowserHost {
                 expired.push((t.id, id));
             }
             changed |= t.prompts.auth.tick(now);
+            changed |= t.prompts.tick_client_cert(now);
             changed |= t.prompts.popup.tick(now);
             changed |= t.prompts.blocked_guard.tick(now);
         }
@@ -473,6 +474,8 @@ impl crate::BrowserHost {
                     false
                 }
             }
+            EngineMsg::ClientCertRequest { tab_id, request } => self.on_client_cert_request(tab_id, request, now),
+            EngineMsg::ClientCertReset { tab_id } => self.reset_client_certs(tab_id),
             EngineMsg::AuthAgentRequired { tab_id, origin } => {
                 if let Some(t) = self.tabs.iter_mut().find(|t| t.id == tab_id) {
                     t.prompts.agent_auth_required = Some(origin);

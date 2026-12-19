@@ -8,6 +8,9 @@
 //! Queued permission and auth gates coalesce concurrent requests by key so every held CEF callback
 //! settles exactly once.
 
+mod client_cert;
+pub(crate) use client_cert::ClientCertChoices;
+pub use client_cert::{ClientCertAnswer, ClientCertStore, QueuedClientCert, RememberClientCert};
 mod host;
 pub use host::CopiedText;
 mod permission;
@@ -424,6 +427,7 @@ pub struct TabPromptState {
     pub dialog: DialogGate,
     pub permission: PermissionGate,
     pub auth: AuthGate,
+    pub(crate) client_certs: Option<Box<client_cert::ClientCertTab>>,
     pub popup: PopupGate,
     /// Per-visit temporary permission choices (cleared on top-level origin change or reset).
     pub visit_permissions: HashMap<(String, PermissionKind), SiteSetting>,

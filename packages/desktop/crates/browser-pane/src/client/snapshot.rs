@@ -63,6 +63,13 @@ impl BrowserHost {
                 && (new_site || first_confirm || zoom_changed || (snap.zoom - target_zoom).abs() > 0.001);
             let clear_refusal =
                 !blank_after_inherited && (url_changed || snap.load_error.is_some()) && t.refusal.is_some();
+            // A replayed prompt can precede the first snapshot after Ready.
+            let cancel_client_certs =
+                if t.prompts.document > 0 && snap.document > 0 && snap.document != t.prompts.document {
+                    t.prompts.drain_client_certs()
+                } else {
+                    Vec::new()
+                };
             t.prompts.on_snapshot_document(snap.document);
             let preserved_notice = blank_after_inherited.then(|| t.prompts.blocked_guard.clone());
             let (cancel_perms, cancel_auth) = if url_changed {
@@ -114,7 +121,8 @@ impl BrowserHost {
                 || t.favicon != resolved_favicon
                 || clear_refusal
                 || !cancel_perms.is_empty()
-                || !cancel_auth.is_empty();
+                || !cancel_auth.is_empty()
+                || !cancel_client_certs.is_empty();
             let next_cursor = if non_cursor_changed {
                 t.scroll_cursor.step(ScrollCursorEvent::CoalescedCommit);
                 Some(snap.cursor)
@@ -188,6 +196,9 @@ impl BrowserHost {
             }
             for id in cancel_auth {
                 self.send(HostMsg::AnswerAuth { tab_id: snap.tab_id, id, username: None, password: None });
+            }
+            for id in cancel_client_certs {
+                self.send(HostMsg::AnswerClientCert { tab_id: snap.tab_id, id, fingerprint: None, user_cancelled: false });
             }
             if first_confirm {
                 self.apply_agent_mute(snap.tab_id);

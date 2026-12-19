@@ -38,6 +38,7 @@ mod agent;
 mod cdp_ledger;
 mod cef_runtime;
 mod clear_storage;
+mod client_cert;
 mod clipboard_gate;
 mod cookie_batch;
 mod cookies;

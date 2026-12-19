@@ -3,10 +3,11 @@
 //! (`packages/gui-plugins/src/browser/prompts.tsx`).
 
 mod bars;
+mod client_cert;
 
 pub use bars::view_bars;
 
-use browser_pane::prompts::DialogGate;
+use browser_pane::prompts::{DialogGate, PermissionScope};
 use browser_pane::DialogKind;
 use opencode_i18n::t;
 use opencode_ui::focus::FocusExt;
@@ -237,7 +238,10 @@ pub fn view_modal<H: BrowserSurfaceHost + 'static>(s: &H, p: &Pal, tab_id: u64) 
         return Some(modal_frame::<H>(p, tab_id, AUTH_CARD_KEY, AUTH_USER_KEY, title, body));
     }
 
-    None
+    tab.prompts.client_cert().map(|cert| {
+        let scope = PermissionScope::from_context(&tab.context);
+        client_cert::view::<H>(p, tab_id, cert, &scope, tab.prompts.client_certs_waiting())
+    })
 }
 
 fn waiting_badge(p: &Pal, waiting: usize) -> Option<El> {

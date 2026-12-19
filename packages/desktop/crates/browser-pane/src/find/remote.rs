@@ -69,6 +69,7 @@ impl crate::BrowserHost {
         } else {
             self.remote_proxies.remove(sid);
             self.site_permissions.clear_session(sid);
+            if let Some(choices) = &mut self.client_cert_choices { choices.clear_session(sid); }
         }
         self.sync_remote_server_tabs(sid, proxy.as_ref());
         if self.is_connected() && self.engine_partitions() && self.engine_remote_proxy() {
@@ -83,6 +84,7 @@ impl crate::BrowserHost {
             let sid = server_id.trim();
             self.remote_proxies.remove(sid);
             self.site_permissions.clear_session(sid);
+            if let Some(choices) = &mut self.client_cert_choices { choices.clear_session(sid); }
             for t in &mut self.tabs {
                 if let ContextKind::RemoteServer { server_id: id, .. } = &t.context && id.trim() == sid {
                     t.prompts.visit_permissions.clear();
